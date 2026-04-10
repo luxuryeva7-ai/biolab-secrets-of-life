@@ -262,194 +262,158 @@ html,body{height:100%;overflow:hidden;font-family:'Nunito',sans-serif;background
 const TG = window.Telegram?.WebApp;
 if(TG) TG.expand();
 
-// ── ДАННЫЕ УРОВНЕЙ ──────────────────────────────────────────────
-const LEVELS = [
+let state = { completed:[], currentLevel:null, score:0, total:0 };
+function saveState(){ try{ localStorage.setItem('biolab2',JSON.stringify(state)); }catch(e){} }
+function loadState(){ try{ const s=localStorage.getItem('biolab2'); if(s) state={...state,...JSON.parse(s)}; }catch(e){} }
+
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  const el=document.getElementById('screen-'+id);
+  if(el) el.classList.add('active');
+  if(id==='levels') renderLevels();
+}
+
+function updateProgress(pct){
+  const b=document.getElementById('progress-fill');
+  if(b) b.style.width=pct+'%';
+}
+
+function showToast(msg,type){
+  const t=document.getElementById('toast');
+  if(!t) return;
+  t.textContent=msg; t.className='feedback-toast '+(type||''); t.classList.add('show');
+  clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2000);
+}
+
+function haptic(type){
+  try{ if(TG?.HapticFeedback){
+    if(type==='success') TG.HapticFeedback.notificationOccurred('success');
+    else TG.HapticFeedback.notificationOccurred('error');
+  }}catch(e){}
+}
+
+function confetti(){
+  const c=document.createElement('div'); c.className='confetti-container'; document.body.appendChild(c);
+  const cols=['#FFD600','#43A047','#2196F3','#E91E63','#FF5722'];
+  for(let i=0;i<60;i++){
+    const p=document.createElement('div'); p.className='confetti-piece';
+    p.style.cssText=`left:${Math.random()*100}%;background:${cols[i%5]};animation-duration:${1+Math.random()*2}s;animation-delay:${Math.random()*.5}s;width:${6+Math.random()*8}px;height:${6+Math.random()*8}px;`;
+    c.appendChild(p);
+  }
+  setTimeout(()=>c.remove(),3000);
+}
+
+// ─── УРОВНИ ─────────────────────────────────────────────────────────────────
+const LEVELS=[
   {
-    num:1, name:"Клетка — кирпичик жизни", mechanic:"quiz", free:true,
-    tip:"Клетка — основная единица всего живого. У неё есть ядро, мембрана и органеллы.",
+    num:1, name:"Клетка — кирпичик жизни", type:"quiz",
+    tip:"Клетка — основная единица всего живого.",
     questions:[
-      {text:"Как называется «мозг» клетки, который хранит ДНК?",
-       options:["Ядро","Митохондрия","Рибосома","Вакуоль"], correct:0},
-      {text:"Что является «электростанцией» клетки?",
-       options:["Ядро","Митохондрия","Лизосома","Аппарат Гольджи"], correct:1},
-      {text:"Из чего состоит клеточная мембрана?",
-       options:["Только из белков","Только из жиров","Из белков и липидов","Из углеводов"], correct:2},
-      {text:"Какая органелла синтезирует белки?",
-       options:["Вакуоль","Рибосома","Ядро","Митохондрия"], correct:1},
-      {text:"Что отличает растительную клетку от животной?",
-       options:["Наличие ядра","Клеточная стенка из целлюлозы","Наличие рибосом","Клеточная мембрана"], correct:1}
+      {text:"Как называется «мозг» клетки, который хранит ДНК?", options:["Ядро","Митохондрия","Рибосома","Вакуоль"], correct:0},
+      {text:"Что является «электростанцией» клетки?", options:["Ядро","Митохондрия","Лизосома","Аппарат Гольджи"], correct:1},
+      {text:"Из чего состоит клеточная мембрана?", options:["Только белки","Только жиры","Белки и липиды","Углеводы"], correct:2},
+      {text:"Какая органелла синтезирует белки?", options:["Вакуоль","Рибосома","Ядро","Митохондрия"], correct:1},
+      {text:"Что отличает растительную клетку от животной?", options:["Наличие ядра","Клеточная стенка","Наличие рибосом","Мембрана"], correct:1}
     ]
   },
   {
-    num:2, name:"Царства живой природы", mechanic:"sort", free:true,
-    tip:"Все живые организмы делятся на царства: животные, растения, грибы, бактерии.",
-    categories:["🐾 Животные","🌿 Растения","🍄 Грибы"],
-    items:[
-      {text:"Дуб", correct:1}, {text:"Лев", correct:0}, {text:"Мухомор", correct:2},
-      {text:"Берёза", correct:1}, {text:"Дельфин", correct:0}, {text:"Подберёзовик", correct:2},
-      {text:"Орёл", correct:0}, {text:"Подсолнух", correct:1}, {text:"Пеницилл", correct:2}
-    ]
+    num:2, name:"Собери клетку", type:"buildup",
+    tip:"Перетащи каждую органеллу на своё место в клетке!"
   },
   {
-    num:3, name:"Части растения", mechanic:"match", free:true,
-    tip:"Каждая часть растения выполняет свою функцию.",
-    pairs:[
-      {left:"Корень", right:"Всасывает воду и минералы"},
-      {left:"Стебель", right:"Проводит воду и вещества"},
-      {left:"Лист", right:"Фотосинтез — создаёт пищу"},
-      {left:"Цветок", right:"Размножение растения"},
-      {left:"Плод", right:"Защищает и распространяет семена"}
-    ]
+    num:3, name:"Атака вирусов!", type:"tapgame",
+    tip:"Тапай по вирусам — не дай им добраться до клетки!"
   },
   {
-    num:4, name:"Эволюция жизни", mechanic:"sequence", free:true,
-    tip:"Жизнь на Земле развивалась от простых форм к сложным.",
-    items:[
-      "Одноклеточные организмы",
-      "Многоклеточные водоросли",
-      "Первые рыбы",
-      "Выход на сушу — земноводные",
-      "Пресмыкающиеся — динозавры",
-      "Млекопитающие",
-      "Появление человека"
-    ],
-    correct_order:[0,1,2,3,4,5,6]
+    num:4, name:"Цепочка питания", type:"chain",
+    tip:"Выстрой правильную цепочку — кто кого ест?"
   },
   {
-    num:5, name:"Лаборатория слов", mechanic:"fill", free:true,
-    tip:"Проверь знание биологических терминов!",
-    questions:[
-      {text:"Процесс, при котором растения создают пищу из света:", answer:"фотосинтез"},
-      {text:"Наука о живых организмах:", answer:"биология"},
-      {text:"Наименьшая единица живого:", answer:"клетка"},
-      {text:"Молекула, хранящая наследственную информацию:", answer:"днк"},
-      {text:"Процесс поглощения кислорода и выделения CO₂:", answer:"дыхание"}
-    ]
+    num:5, name:"ДНК-лаборатория", type:"dna",
+    tip:"Соедини пары нуклеотидов: A↔T и G↔C"
   }
 ];
 
-const FREE_LEVELS = 3;
-const PAID_STARS = 150;
-
-// ── СОСТОЯНИЕ ──────────────────────────────────────────────────
-let state = {
-  purchased: false,
-  completed: [],
-  currentLevel: null,
-  score: 0,
-  total: 0
-};
-
-function saveState() {
-  try { localStorage.setItem('biolab_state', JSON.stringify(state)); } catch(e){}
-}
-function loadState() {
-  try {
-    const s = localStorage.getItem('biolab_state');
-    if(s) state = {...state, ...JSON.parse(s)};
-  } catch(e){}
-}
-
-// ── ЭКРАНЫ ─────────────────────────────────────────────────────
-function showScreen(id) {
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  const el = document.getElementById('screen-' + id);
-  if(el) el.classList.add('active');
-  if(id === 'levels') renderLevels();
-}
-
-// ── УРОВНИ ─────────────────────────────────────────────────────
-function renderLevels() {
-  const grid = document.getElementById('levels-grid');
+function renderLevels(){
+  const grid=document.getElementById('levels-grid');
   if(!grid) return;
-  grid.innerHTML = '';
-  LEVELS.forEach(lvl => {
-    const done = state.completed.includes(lvl.num);
-    const locked = !lvl.free && !state.purchased;
-    const card = document.createElement('div');
-    card.className = 'level-card ' + (locked ? 'locked' : done ? 'completed' : 'unlocked');
-    const mecLabel = {quiz:'Викторина',sort:'Сортировка',match:'Совпадение',sequence:'Последовательность',fill:'Заполни'};
-    card.innerHTML = `
-      <div class="level-num">${done ? '✅' : locked ? '🔒' : lvl.num}</div>
+  grid.innerHTML='';
+  const mecLabels={quiz:'Викторина',buildup:'Собери',tapgame:'Тап-игра',chain:'Цепочка',dna:'ДНК-пары'};
+  LEVELS.forEach(lvl=>{
+    const done=state.completed.includes(lvl.num);
+    const card=document.createElement('div');
+    card.className='level-card '+(done?'completed':'unlocked');
+    card.innerHTML=`
+      <div class="level-num">${done?'✅':lvl.num}</div>
       <div class="level-info">
         <div class="level-name">${lvl.name}</div>
-        <div class="level-meta">
-          <span class="mechanic-badge">${mecLabel[lvl.mechanic]||lvl.mechanic}</span>
-          ${!lvl.free ? '<span class="stars-info">⭐ платно</span>' : ''}
-        </div>
+        <div class="level-meta"><span class="mechanic-badge">${mecLabels[lvl.type]||lvl.type}</span></div>
       </div>
-      <div class="level-status">${done ? '🏆' : locked ? '🔒' : '▶️'}</div>
-    `;
-    if(!locked) card.onclick = () => startLevel(lvl.num);
-    else card.onclick = () => showScreen('paywall');
+      <div class="level-status">${done?'🏆':'▶️'}</div>`;
+    card.onclick=()=>startLevel(lvl.num);
     grid.appendChild(card);
   });
 }
 
-// ── СТАРТ УРОВНЯ ───────────────────────────────────────────────
-function startLevel(num) {
-  const lvl = LEVELS.find(l => l.num === num);
+function startLevel(num){
+  const lvl=LEVELS.find(l=>l.num===num);
   if(!lvl) return;
-  state.currentLevel = num;
-  state.score = 0;
-  state.total = 0;
+  state.currentLevel=num; state.score=0; state.total=0;
   showScreen('game');
-  document.getElementById('game-level-name').textContent = lvl.name;
+  document.getElementById('game-level-name').textContent=lvl.name;
   updateProgress(0);
-  const body = document.getElementById('game-body');
-  body.innerHTML = '';
-  if(lvl.tip) {
-    body.innerHTML = `<div class="tip-card show" style="margin-bottom:16px"><p>💡 ${lvl.tip}</p></div>`;
+  const body=document.getElementById('game-body');
+  body.innerHTML=`<div class="tip-card show" style="margin-bottom:16px"><p>💡 ${lvl.tip}</p></div>`;
+  if(lvl.type==='quiz') renderQuiz(lvl,body);
+  else if(lvl.type==='buildup') renderBuildup(body);
+  else if(lvl.type==='tapgame') renderTapGame(body);
+  else if(lvl.type==='chain') renderChain(body);
+  else if(lvl.type==='dna') renderDNA(body);
+}
+
+function finishLevel(){
+  const lvl=LEVELS.find(l=>l.num===state.currentLevel);
+  if(!state.completed.includes(state.currentLevel)){
+    state.completed.push(state.currentLevel); saveState();
   }
-  if(lvl.mechanic === 'quiz') renderQuiz(lvl, body);
-  else if(lvl.mechanic === 'sort') renderSort(lvl, body);
-  else if(lvl.mechanic === 'match') renderMatch(lvl, body);
-  else if(lvl.mechanic === 'sequence') renderSequence(lvl, body);
-  else if(lvl.mechanic === 'fill') renderFill(lvl, body);
+  const pct=state.total>0?Math.round(state.score/state.total*100):100;
+  document.getElementById('result-emoji').textContent=pct>=80?'🏆':pct>=50?'⭐':'💪';
+  document.getElementById('result-title').textContent=pct>=80?'Отлично!':pct>=50?'Хорошо!':'Продолжай!';
+  document.getElementById('result-subtitle').textContent=`«${lvl.name}» пройден!`;
+  document.getElementById('result-score').textContent=`${state.score}/${state.total}`;
+  const nextNum=state.currentLevel+1;
+  const nextBtn=document.getElementById('btn-next-level');
+  if(nextBtn){
+    const next=LEVELS.find(l=>l.num===nextNum);
+    if(next){ nextBtn.style.display=''; nextBtn.textContent='Следующий уровень →'; nextBtn.onclick=()=>startLevel(nextNum); }
+    else nextBtn.style.display='none';
+  }
+  showScreen('result');
+  if(pct>=80) confetti();
 }
 
-function updateProgress(pct) {
-  const bar = document.getElementById('progress-fill');
-  if(bar) bar.style.width = pct + '%';
-}
+function replayLevel(){ if(state.currentLevel) startLevel(state.currentLevel); }
 
-// ── ВИКТОРИНА (QUIZ) ────────────────────────────────────────────
-function renderQuiz(lvl, body) {
-  let qi = 0;
-  function showQ() {
-    if(qi >= lvl.questions.length) { finishLevel(); return; }
-    const q = lvl.questions[qi];
-    updateProgress(Math.round(qi / lvl.questions.length * 100));
-    const div = document.createElement('div');
-    div.innerHTML = `
-      <div class="question-card">
-        <div class="q-number">Вопрос ${qi+1} из ${lvl.questions.length}</div>
-        <div class="q-text">${q.text}</div>
-      </div>
-      <div class="quiz-options" id="opts"></div>
-    `;
-    body.querySelectorAll('.question-card, .quiz-options, .btn-next').forEach(e=>e.remove());
+// ─── УРОВЕНЬ 1: КВИЗ ────────────────────────────────────────────────────────
+function renderQuiz(lvl,body){
+  let qi=0;
+  function showQ(){
+    if(qi>=lvl.questions.length){ finishLevel(); return; }
+    const q=lvl.questions[qi];
+    updateProgress(Math.round(qi/lvl.questions.length*100));
+    body.querySelectorAll('.question-card,.quiz-options').forEach(e=>e.remove());
+    const div=document.createElement('div');
+    div.innerHTML=`<div class="question-card"><div class="q-number">Вопрос ${qi+1} из ${lvl.questions.length}</div><div class="q-text">${q.text}</div></div><div class="quiz-options" id="opts"></div>`;
     body.appendChild(div);
-    const opts = document.getElementById('opts');
-    q.options.forEach((opt, i) => {
-      const btn = document.createElement('button');
-      btn.className = 'quiz-btn';
-      btn.textContent = opt;
-      btn.onclick = function() {
-        opts.querySelectorAll('.quiz-btn').forEach(b => b.classList.add('disabled'));
-        if(i === q.correct) {
-          btn.classList.add('correct');
-          state.score++;
-          haptic('success');
-          showToast('Правильно! 🎉', 'success');
-        } else {
-          btn.classList.add('wrong');
-          opts.querySelectorAll('.quiz-btn')[q.correct].classList.add('correct');
-          haptic('error');
-          showToast('Неверно, попробуй ещё!', 'error');
-        }
-        state.total++;
-        setTimeout(() => { qi++; showQ(); }, 1200);
+    const opts=document.getElementById('opts');
+    q.options.forEach((opt,i)=>{
+      const btn=document.createElement('button');
+      btn.className='quiz-btn'; btn.textContent=opt;
+      btn.onclick=function(){
+        opts.querySelectorAll('.quiz-btn').forEach(b=>b.classList.add('disabled'));
+        if(i===q.correct){ btn.classList.add('correct'); state.score++; haptic('success'); showToast('Правильно! 🎉','success'); }
+        else{ btn.classList.add('wrong'); opts.querySelectorAll('.quiz-btn')[q.correct].classList.add('correct'); haptic('error'); showToast('Неверно!','error'); }
+        state.total++; setTimeout(()=>{ qi++; showQ(); },1200);
       };
       opts.appendChild(btn);
     });
@@ -457,363 +421,388 @@ function renderQuiz(lvl, body) {
   showQ();
 }
 
-// ── СОРТИРОВКА (SORT) ───────────────────────────────────────────
-function renderSort(lvl, body) {
-  const shuffled = [...lvl.items].sort(() => Math.random()-0.5);
-  const placed = lvl.categories.map(() => []);
-  
-  const div = document.createElement('div');
-  div.innerHTML = `
-    <div class="question-card">
-      <div class="q-text">Распредели по категориям:</div>
-    </div>
-    <div class="sort-container">
-      <div class="sort-categories" id="sort-cats"></div>
-      <div class="sort-items">
-        <div class="sort-items-title">Перетащи элементы:</div>
-        <div class="sort-chips" id="sort-chips"></div>
-      </div>
-    </div>
-    <button class="btn-sort-check" onclick="checkSort()">Проверить ✓</button>
-  `;
-  body.appendChild(div);
-  
-  const cats = document.getElementById('sort-cats');
-  lvl.categories.forEach((cat, ci) => {
-    cats.innerHTML += `
-      <div class="sort-category" data-ci="${ci}">
-        <div class="sort-category-title">${cat}</div>
-        <div class="sort-drop-zone" id="zone-${ci}"></div>
-      </div>`;
+// ─── УРОВЕНЬ 2: СОБЕРИ КЛЕТКУ (drag & drop) ─────────────────────────────────
+function renderBuildup(body){
+  const organelles=[
+    {id:'nucleus',   name:'Ядро',         emoji:'🔵', desc:'Хранит ДНК', x:42, y:38},
+    {id:'mito',      name:'Митохондрия',  emoji:'🟠', desc:'Даёт энергию', x:65, y:55},
+    {id:'ribo',      name:'Рибосома',     emoji:'🟡', desc:'Синтез белков', x:30, y:60},
+    {id:'vacuole',   name:'Вакуоль',      emoji:'🔷', desc:'Хранит воду', x:55, y:30},
+    {id:'membrane',  name:'Мембрана',     emoji:'🟢', desc:'Защитная оболочка', x:20, y:40},
+  ];
+  let placed=0;
+
+  body.insertAdjacentHTML('beforeend',`
+    <style>
+      .cell-arena{position:relative;width:100%;padding-bottom:75%;background:radial-gradient(ellipse at 50% 50%,#e8f5e9 60%,#c8e6c9 100%);border-radius:50%;border:3px solid #43A047;margin-bottom:16px;overflow:hidden}
+      .cell-arena-inner{position:absolute;inset:0}
+      .drop-zone{position:absolute;width:48px;height:48px;border-radius:50%;border:2px dashed #43A047;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;font-size:22px;transition:all .2s;background:rgba(255,255,255,0.5)}
+      .drop-zone.filled{border-color:#43A047;background:#c8e6c9;border-style:solid}
+      .drop-zone.pulse{animation:pulse-zone .5s ease}
+      @keyframes pulse-zone{0%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.3)}100%{transform:translate(-50%,-50%) scale(1)}}
+      .organelle-shelf{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:12px}
+      .org-chip{background:linear-gradient(135deg,var(--green),var(--green-light));color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;font-weight:700;cursor:grab;user-select:none;display:flex;align-items:center;gap:6px;box-shadow:0 3px 10px rgba(46,125,50,0.3);transition:transform .15s,opacity .2s;touch-action:none}
+      .org-chip.dragging{opacity:.5;transform:scale(1.05)}
+      .org-chip.used{opacity:.3;pointer-events:none}
+    </style>
+    <div class="question-card"><div class="q-text">Перетащи органеллы на их места в клетке 🔬</div></div>
+    <div class="organelle-shelf" id="org-shelf"></div>
+    <div class="cell-arena"><div class="cell-arena-inner" id="cell-inner"></div></div>
+    <div id="build-score" style="text-align:center;font-weight:800;color:var(--green);font-size:16px"></div>
+  `);
+
+  const shelf=document.getElementById('org-shelf');
+  const inner=document.getElementById('cell-inner');
+  state.total=organelles.length;
+
+  // Зоны в клетке
+  organelles.forEach(org=>{
+    const zone=document.createElement('div');
+    zone.className='drop-zone'; zone.id='zone-'+org.id;
+    zone.style.left=org.x+'%'; zone.style.top=org.y+'%';
+    zone.title=org.desc;
+    inner.appendChild(zone);
   });
-  
-  const chips = document.getElementById('sort-chips');
-  shuffled.forEach((item, idx) => {
-    const chip = document.createElement('div');
-    chip.className = 'sort-chip';
-    chip.textContent = item.text;
-    chip.dataset.idx = lvl.items.findIndex(i=>i.text===item.text);
-    chip.onclick = function() {
-      // Simple click-to-place: cycle through categories
-      const ci = parseInt(chip.dataset.placed ?? -1);
-      const next = (ci + 1) % lvl.categories.length;
-      if(ci >= 0) {
-        const zone = document.getElementById('zone-'+ci);
-        if(zone) zone.removeChild(chip);
-      } else {
-        chips.removeChild(chip);
-      }
-      chip.dataset.placed = next;
-      document.getElementById('zone-'+next).appendChild(chip);
-    };
-    chips.appendChild(chip);
-  });
-  
-  window.checkSort = function() {
-    let correct = 0, total = 0;
-    lvl.categories.forEach((cat, ci) => {
-      const zone = document.getElementById('zone-'+ci);
-      zone.querySelectorAll('.sort-chip').forEach(chip => {
-        total++;
-        const item = lvl.items[parseInt(chip.dataset.idx)];
-        if(item && item.correct === ci) { correct++; chip.classList.add('placed'); }
-        else chip.classList.add('wrong-place');
-      });
+
+  // Фишки
+  const shuffled=[...organelles].sort(()=>Math.random()-.5);
+  shuffled.forEach(org=>{
+    const chip=document.createElement('div');
+    chip.className='org-chip'; chip.id='chip-'+org.id;
+    chip.innerHTML=`${org.emoji} ${org.name}`;
+    chip.draggable=true;
+    chip.dataset.orgid=org.id;
+
+    // Desktop drag
+    chip.addEventListener('dragstart',e=>{ e.dataTransfer.setData('orgid',org.id); chip.classList.add('dragging'); });
+    chip.addEventListener('dragend',()=>chip.classList.remove('dragging'));
+
+    // Touch drag
+    let touchClone=null;
+    chip.addEventListener('touchstart',e=>{
+      const t=e.touches[0];
+      touchClone=chip.cloneNode(true);
+      touchClone.style.cssText=`position:fixed;opacity:.85;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);top:${t.clientY}px;left:${t.clientX}px`;
+      document.body.appendChild(touchClone);
+    },{passive:true});
+    chip.addEventListener('touchmove',e=>{
+      e.preventDefault();
+      const t=e.touches[0];
+      if(touchClone){ touchClone.style.top=t.clientY+'px'; touchClone.style.left=t.clientX+'px'; }
+    },{passive:false});
+    chip.addEventListener('touchend',e=>{
+      if(touchClone){ touchClone.remove(); touchClone=null; }
+      const t=e.changedTouches[0];
+      const el=document.elementFromPoint(t.clientX,t.clientY);
+      const zone=el?.closest('.drop-zone');
+      if(zone) placeOrg(org.id, zone.id.replace('zone-',''), chip, zone);
     });
-    state.score = correct;
-    state.total = total;
-    showToast(correct === total ? 'Всё верно! 🎉' : `${correct} из ${total} правильно`, correct===total?'success':'error');
-    setTimeout(finishLevel, 1500);
-  };
-}
 
-// ── СОВПАДЕНИЕ (MATCH) ──────────────────────────────────────────
-function renderMatch(lvl, body) {
-  const pairs = [...lvl.pairs].sort(() => Math.random()-0.5);
-  const rights = [...lvl.pairs.map(p=>p.right)].sort(() => Math.random()-0.5);
-  let selectedLeft = null, matched = 0;
-  
-  const div = document.createElement('div');
-  div.innerHTML = `
-    <div class="question-card">
-      <div class="q-text">Соедини пары — нажми на левое, потом на правое:</div>
-    </div>
-    <div class="match-container">
-      <div class="match-columns">
-        <div class="match-col" id="mcol-left"></div>
-        <div class="match-col" id="mcol-right"></div>
-      </div>
-    </div>
-  `;
-  body.appendChild(div);
-  
-  const left = document.getElementById('mcol-left');
-  const right = document.getElementById('mcol-right');
-  
-  pairs.forEach((pair, i) => {
-    const el = document.createElement('div');
-    el.className = 'match-item';
-    el.textContent = pair.left;
-    el.dataset.left = pair.left;
-    el.onclick = function() {
-      if(el.classList.contains('matched')) return;
-      document.querySelectorAll('.match-item.selected').forEach(e=>e.classList.remove('selected'));
-      el.classList.add('selected');
-      selectedLeft = pair.left;
-    };
-    left.appendChild(el);
+    shelf.appendChild(chip);
   });
-  
-  rights.forEach(r => {
-    const el = document.createElement('div');
-    el.className = 'match-item';
-    el.textContent = r;
-    el.dataset.right = r;
-    el.onclick = function() {
-      if(!selectedLeft || el.classList.contains('matched')) return;
-      const pair = lvl.pairs.find(p=>p.left===selectedLeft);
-      if(pair && pair.right === r) {
-        el.classList.add('matched');
-        document.querySelector(`.match-item[data-left="${selectedLeft}"]`)?.classList.add('matched');
-        matched++;
-        haptic('success');
-        if(matched === lvl.pairs.length) {
-          state.score = lvl.pairs.length;
-          state.total = lvl.pairs.length;
-          showToast('Все пары найдены! 🎉', 'success');
-          setTimeout(finishLevel, 1200);
-        }
-      } else {
-        el.classList.add('wrong-flash');
-        setTimeout(()=>el.classList.remove('wrong-flash'), 400);
-        haptic('error');
-      }
-      selectedLeft = null;
-      document.querySelectorAll('.match-item.selected').forEach(e=>e.classList.remove('selected'));
-    };
-    right.appendChild(el);
-  });
-}
 
-// ── ПОСЛЕДОВАТЕЛЬНОСТЬ (SEQUENCE) ──────────────────────────────
-function renderSequence(lvl, body) {
-  const shuffled = [...lvl.items].sort(() => Math.random()-0.5);
-  const chosen = [];
-  
-  const div = document.createElement('div');
-  div.innerHTML = `
-    <div class="question-card">
-      <div class="q-text">Расставь в правильном порядке (нажимай по очереди):</div>
-    </div>
-    <div class="seq-label">Твой порядок:</div>
-    <div class="seq-slots" id="seq-slots"></div>
-    <div class="seq-label">Выбери следующий:</div>
-    <div class="seq-container" id="seq-items"></div>
-    <button class="btn-seq-check" id="seq-check-btn" onclick="checkSeq()" disabled>Проверить ✓</button>
-  `;
-  body.appendChild(div);
-  
-  const slotsEl = document.getElementById('seq-slots');
-  const itemsEl = document.getElementById('seq-items');
-  
-  // Слоты
-  lvl.items.forEach((_, i) => {
-    const slot = document.createElement('div');
-    slot.className = 'seq-slot';
-    slot.id = 'slot-'+i;
-    slot.innerHTML = `<div class="seq-slot-num">${i+1}</div><span class="slot-text" style="color:var(--text-muted)">...</span>`;
-    slotsEl.appendChild(slot);
-  });
-  
-  // Элементы
-  shuffled.forEach((item, i) => {
-    const el = document.createElement('div');
-    el.className = 'seq-item';
-    el.dataset.item = item;
-    el.dataset.orig = lvl.items.indexOf(item);
-    el.innerHTML = `<div class="seq-num">${i+1}</div><span>${item}</span>`;
-    el.onclick = function() {
-      if(el.classList.contains('placed')) return;
-      chosen.push(item);
-      el.classList.add('placed');
-      const slotEl = document.getElementById('slot-'+(chosen.length-1));
-      if(slotEl) {
-        slotEl.classList.add('filled');
-        slotEl.querySelector('.slot-text').textContent = item;
-      }
-      if(chosen.length === lvl.items.length) {
-        document.getElementById('seq-check-btn').disabled = false;
-      }
-    };
-    itemsEl.appendChild(el);
-  });
-  
-  window.checkSeq = function() {
-    let correct = 0;
-    chosen.forEach((item, i) => {
-      if(item === lvl.items[i]) correct++;
+  // Desktop drop
+  inner.querySelectorAll('.drop-zone').forEach(zone=>{
+    zone.addEventListener('dragover',e=>e.preventDefault());
+    zone.addEventListener('drop',e=>{
+      e.preventDefault();
+      const orgid=e.dataTransfer.getData('orgid');
+      const chip=document.getElementById('chip-'+orgid);
+      placeOrg(orgid, zone.id.replace('zone-',''), chip, zone);
     });
-    state.score = correct;
-    state.total = lvl.items.length;
-    showToast(correct===lvl.items.length ? 'Идеально! 🎉' : `${correct} из ${lvl.items.length} верно`, correct===lvl.items.length?'success':'error');
-    setTimeout(finishLevel, 1500);
-  };
-}
+  });
 
-// ── ЗАПОЛНИ (FILL) ──────────────────────────────────────────────
-function renderFill(lvl, body) {
-  let qi = 0;
-  function showQ() {
-    if(qi >= lvl.questions.length) { finishLevel(); return; }
-    const q = lvl.questions[qi];
-    updateProgress(Math.round(qi / lvl.questions.length * 100));
-    body.querySelectorAll('.question-card, .fill-form, .btn-next').forEach(e=>e.remove());
-    const div = document.createElement('div');
-    div.innerHTML = `
-      <div class="question-card">
-        <div class="q-number">Вопрос ${qi+1} из ${lvl.questions.length}</div>
-        <div class="q-text">${q.text}</div>
-      </div>
-      <div class="fill-form">
-        <input class="fill-input" id="fill-inp" placeholder="Введи ответ..." autocomplete="off">
-        <button class="btn-check" onclick="submitFill()">Проверить ✓</button>
-      </div>
-    `;
-    body.appendChild(div);
-    document.getElementById('fill-inp').focus();
-    
-    window.submitFill = function() {
-      const inp = document.getElementById('fill-inp');
-      const val = inp.value.trim().toLowerCase();
-      const correct = q.answer.toLowerCase();
-      if(val === correct || correct.split('/').includes(val)) {
-        inp.classList.add('correct');
-        state.score++;
-        haptic('success');
-        showToast('Правильно! 🎉', 'success');
-      } else {
-        inp.classList.add('wrong');
-        haptic('error');
-        showToast(`Ответ: ${q.answer}`, 'error');
-      }
-      state.total++;
-      inp.disabled = true;
-      document.querySelector('.btn-check').disabled = true;
-      setTimeout(() => { qi++; showQ(); }, 1400);
-    };
-    
-    document.getElementById('fill-inp').onkeydown = e => {
-      if(e.key === 'Enter') window.submitFill();
-    };
-  }
-  showQ();
-}
-
-// ── ЗАВЕРШЕНИЕ УРОВНЯ ───────────────────────────────────────────
-function finishLevel() {
-  const lvl = LEVELS.find(l => l.num === state.currentLevel);
-  if(!state.completed.includes(state.currentLevel)) {
-    state.completed.push(state.currentLevel);
-    saveState();
-  }
-  const pct = state.total > 0 ? Math.round(state.score / state.total * 100) : 100;
-  document.getElementById('result-emoji').textContent = pct >= 80 ? '🏆' : pct >= 50 ? '⭐' : '💪';
-  document.getElementById('result-title').textContent = pct >= 80 ? 'Отлично!' : pct >= 50 ? 'Хорошо!' : 'Продолжай!';
-  document.getElementById('result-subtitle').textContent = lvl ? `«${lvl.name}» пройден!` : 'Уровень завершён!';
-  document.getElementById('result-score').textContent = `${state.score}/${state.total}`;
-  
-  const nextNum = state.currentLevel + 1;
-  const nextBtn = document.getElementById('btn-next-level');
-  if(nextBtn) {
-    const nextLvl = LEVELS.find(l => l.num === nextNum);
-    if(nextLvl) {
-      nextBtn.style.display = '';
-      if(!nextLvl.free && !state.purchased) {
-        nextBtn.textContent = '🔒 Следующий (платно)';
-        nextBtn.onclick = () => showScreen('paywall');
-      } else {
-        nextBtn.textContent = 'Следующий уровень →';
-        nextBtn.onclick = () => startLevel(nextNum);
-      }
+  function placeOrg(orgid, targetId, chip, zone){
+    if(zone.classList.contains('filled')) return;
+    if(orgid===targetId){
+      const org=organelles.find(o=>o.id===orgid);
+      zone.textContent=org.emoji; zone.classList.add('filled','pulse');
+      chip.classList.add('used');
+      state.score++; placed++; haptic('success');
+      showToast(org.desc+' ✅','success');
+      document.getElementById('build-score').textContent=`${placed}/${organelles.length} органелл размещено`;
+      if(placed===organelles.length){ setTimeout(finishLevel,1200); }
     } else {
-      nextBtn.style.display = 'none';
+      zone.style.background='#FFEBEE';
+      setTimeout(()=>zone.style.background='',500);
+      haptic('error'); showToast('Не то место!','error');
     }
   }
-  
-  showScreen('result');
-  if(pct >= 80) confetti();
 }
 
-function nextLevel() {
-  const nextNum = state.currentLevel + 1;
-  const nextLvl = LEVELS.find(l => l.num === nextNum);
-  if(nextLvl) {
-    if(!nextLvl.free && !state.purchased) showScreen('paywall');
-    else startLevel(nextNum);
-  } else {
-    showScreen('levels');
+// ─── УРОВЕНЬ 3: АТАКА ВИРУСОВ (тап-игра) ────────────────────────────────────
+function renderTapGame(body){
+  let score=0, missed=0, timer=30, interval, spawnInt;
+  state.total=20;
+
+  body.insertAdjacentHTML('beforeend',`
+    <style>
+      .tap-arena{position:relative;width:100%;height:320px;background:radial-gradient(ellipse at 50% 60%,#e8f5e9,#c8e6c9);border-radius:20px;overflow:hidden;border:3px solid #43A047;margin-bottom:12px;touch-action:none}
+      .cell-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:60px;z-index:2;animation:cellPulse 2s ease-in-out infinite}
+      @keyframes cellPulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.08)}}
+      .virus{position:absolute;font-size:28px;cursor:pointer;transition:transform .1s;z-index:3;user-select:none;animation:virusFly linear forwards}
+      @keyframes virusFly{from{opacity:1}to{opacity:1}}
+      .virus:active{transform:scale(1.3)}
+      .tap-hud{display:flex;justify-content:space-between;align-items:center;padding:8px 4px;margin-bottom:8px}
+      .tap-stat{text-align:center}
+      .tap-stat-val{font-size:24px;font-weight:900;color:var(--green)}
+      .tap-stat-label{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase}
+      .timer-bar{width:100%;height:8px;background:rgba(46,125,50,0.15);border-radius:8px;overflow:hidden;margin-bottom:10px}
+      .timer-fill{height:100%;background:var(--green);border-radius:8px;transition:width 1s linear}
+      .pop-text{position:absolute;font-size:20px;font-weight:900;color:#FFD600;pointer-events:none;animation:popUp .7s ease forwards;z-index:10}
+      @keyframes popUp{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-40px)}}
+    </style>
+    <div class="tap-hud">
+      <div class="tap-stat"><div class="tap-stat-val" id="tap-score">0</div><div class="tap-stat-label">Уничтожено</div></div>
+      <div class="tap-stat"><div class="tap-stat-val" id="tap-timer">30</div><div class="tap-stat-label">Секунд</div></div>
+      <div class="tap-stat"><div class="tap-stat-val" id="tap-missed">0</div><div class="tap-stat-label">Пропущено</div></div>
+    </div>
+    <div class="timer-bar"><div class="timer-fill" id="timer-fill" style="width:100%"></div></div>
+    <div class="tap-arena" id="tap-arena">
+      <div class="cell-center">🔬</div>
+    </div>
+  `);
+
+  const arena=document.getElementById('tap-arena');
+  const VIRUSES=['🦠','🧫','👾','🔴','🟣'];
+  let virusCount=0;
+
+  function spawnVirus(){
+    virusCount++;
+    const v=document.createElement('div');
+    v.className='virus';
+    v.textContent=VIRUSES[Math.floor(Math.random()*VIRUSES.length)];
+    // Стартуем с края
+    const side=Math.floor(Math.random()*4);
+    let sx,sy;
+    if(side===0){sx=Math.random()*100;sy=-5;}
+    else if(side===1){sx=105;sy=Math.random()*100;}
+    else if(side===2){sx=Math.random()*100;sy=105;}
+    else{sx=-5;sy=Math.random()*100;}
+    v.style.left=sx+'%'; v.style.top=sy+'%';
+    const speed=3500-timer*30;
+
+    // Движение к центру
+    const moveFn=()=>{
+      const rect=arena.getBoundingClientRect();
+      const cx=rect.width/2, cy=rect.height/2;
+      const vx=parseFloat(v.style.left)/100*rect.width;
+      const vy=parseFloat(v.style.top)/100*rect.height;
+      const dx=cx-vx, dy=cy-vy;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist<30){
+        // Добрался до клетки
+        missed++;
+        document.getElementById('tap-missed').textContent=missed;
+        v.remove();
+        if(missed>=5){ endTap(); }
+        return;
+      }
+      const step=2.5;
+      v.style.left=((vx+dx/dist*step)/rect.width*100)+'%';
+      v.style.top=((vy+dy/dist*step)/rect.height*100)+'%';
+      if(v.parentNode) requestAnimationFrame(moveFn);
+    };
+    requestAnimationFrame(moveFn);
+
+    v.addEventListener('click',e=>{
+      e.stopPropagation();
+      score++; state.score++;
+      document.getElementById('tap-score').textContent=score;
+      haptic('success');
+      // Поп-анимация
+      const pop=document.createElement('div');
+      pop.className='pop-text'; pop.textContent='+1';
+      pop.style.left=v.style.left; pop.style.top=v.style.top;
+      arena.appendChild(pop);
+      setTimeout(()=>pop.remove(),700);
+      v.remove();
+    });
+    v.addEventListener('touchstart',e=>{
+      e.preventDefault(); e.stopPropagation();
+      score++; state.score++;
+      document.getElementById('tap-score').textContent=score;
+      haptic('success');
+      v.remove();
+    },{passive:false});
+    arena.appendChild(v);
   }
-}
 
-function replayLevel() {
-  if(state.currentLevel) startLevel(state.currentLevel);
-}
-
-// ── ОПЛАТА ─────────────────────────────────────────────────────
-function buyAccess() {
-  if(TG && TG.openInvoice) {
-    showToast('Открываем оплату...', 'success');
-  } else {
-    state.purchased = true;
-    saveState();
-    showToast('Доступ открыт! 🎉', 'success');
-    setTimeout(() => showScreen('levels'), 1000);
+  function endTap(){
+    clearInterval(interval); clearInterval(spawnInt);
+    arena.querySelectorAll('.virus').forEach(v=>v.remove());
+    state.total=20;
+    showToast(score>=15?'Клетка спасена! 🎉':score>=8?'Неплохо!':'Вирусы победили...', score>=8?'success':'error');
+    setTimeout(finishLevel,1200);
   }
+
+  spawnInt=setInterval(spawnVirus,800);
+  interval=setInterval(()=>{
+    timer--;
+    document.getElementById('tap-timer').textContent=timer;
+    document.getElementById('timer-fill').style.width=(timer/30*100)+'%';
+    if(timer<=0) endTap();
+  },1000);
 }
 
-// ── УТИЛИТЫ ────────────────────────────────────────────────────
-function showToast(msg, type) {
-  const t = document.getElementById('toast');
-  if(!t) return;
-  t.textContent = msg;
-  t.className = 'feedback-toast ' + (type||'');
-  t.classList.add('show');
-  clearTimeout(t._timer);
-  t._timer = setTimeout(() => t.classList.remove('show'), 2000);
-}
+// ─── УРОВЕНЬ 4: ЦЕПОЧКА ПИТАНИЯ ─────────────────────────────────────────────
+function renderChain(body){
+  const chains=[
+    {items:['🌿 Трава','🐛 Гусеница','🐦 Птица','🦅 Орёл'], name:'Луговая цепь'},
+    {items:['🌾 Зерно','🐭 Мышь','🐍 Змея','🦅 Ястреб'], name:'Степная цепь'},
+    {items:['🍂 Листья','🐛 Червяк','🐸 Лягушка','🐍 Уж'], name:'Лесная цепь'},
+  ];
+  let ci=0;
+  state.total=chains.length;
 
-function haptic(type) {
-  try {
-    if(TG?.HapticFeedback) {
-      if(type==='success') TG.HapticFeedback.notificationOccurred('success');
-      else if(type==='error') TG.HapticFeedback.notificationOccurred('error');
-      else TG.HapticFeedback.impactOccurred('light');
-    }
-  } catch(e){}
-}
+  function showChain(){
+    if(ci>=chains.length){ finishLevel(); return; }
+    const chain=chains[ci];
+    const shuffled=[...chain.items].sort(()=>Math.random()-.5);
+    let selected=[];
 
-function confetti() {
-  const container = document.createElement('div');
-  container.className = 'confetti-container';
-  document.body.appendChild(container);
-  const colors = ['#FFD600','#43A047','#2196F3','#E91E63','#FF5722'];
-  for(let i=0; i<60; i++) {
-    const piece = document.createElement('div');
-    piece.className = 'confetti-piece';
-    piece.style.cssText = `
-      left:${Math.random()*100}%;
-      background:${colors[Math.floor(Math.random()*colors.length)]};
-      animation-duration:${1+Math.random()*2}s;
-      animation-delay:${Math.random()*0.5}s;
-      width:${6+Math.random()*8}px;
-      height:${6+Math.random()*8}px;
-    `;
-    container.appendChild(piece);
+    body.querySelectorAll('.question-card,.chain-wrap').forEach(e=>e.remove());
+    body.insertAdjacentHTML('beforeend',`
+      <style>
+        .chain-wrap{margin-bottom:16px}
+        .chain-title{font-size:14px;font-weight:800;color:var(--text-muted);text-align:center;margin-bottom:10px;text-transform:uppercase;letter-spacing:.5px}
+        .chain-slots{display:flex;align-items:center;justify-content:center;gap:4px;margin-bottom:14px;flex-wrap:wrap}
+        .chain-slot{width:60px;height:60px;border-radius:14px;border:2px dashed #43A047;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text-muted);text-align:center;padding:2px;background:rgba(46,125,50,0.05)}
+        .chain-slot.filled{background:#E8F5E9;border-color:#43A047;border-style:solid}
+        .chain-arrow{font-size:18px;color:var(--green);font-weight:900}
+        .chain-items{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+        .chain-card{background:linear-gradient(135deg,var(--green),var(--green-light));color:#fff;border-radius:14px;padding:10px 12px;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px rgba(46,125,50,.3);transition:all .15s;text-align:center}
+        .chain-card:active{transform:scale(.95)}
+        .chain-card.used{opacity:.3;pointer-events:none}
+      </style>
+      <div class="question-card"><div class="q-number">Цепочка ${ci+1} из ${chains.length}</div><div class="q-text">Расставь в правильном порядке кто кого ест:</div></div>
+      <div class="chain-wrap">
+        <div class="chain-title">${chain.name}</div>
+        <div class="chain-slots" id="chain-slots">
+          ${chain.items.map((_,i)=>`${i>0?'<div class="chain-arrow">→</div>':''}<div class="chain-slot" id="cslot-${i}">${i+1}</div>`).join('')}
+        </div>
+        <div class="chain-items" id="chain-items">
+          ${shuffled.map(item=>`<div class="chain-card" data-item="${item}">${item}</div>`).join('')}
+        </div>
+      </div>
+    `);
+
+    document.querySelectorAll('.chain-card').forEach(card=>{
+      card.onclick=function(){
+        if(card.classList.contains('used')) return;
+        selected.push(card.dataset.item);
+        card.classList.add('used');
+        const slot=document.getElementById('cslot-'+(selected.length-1));
+        if(slot){ slot.textContent=card.dataset.item; slot.classList.add('filled'); }
+        if(selected.length===chain.items.length){
+          const ok=selected.every((item,i)=>item===chain.items[i]);
+          state.score+=ok?1:0;
+          haptic(ok?'success':'error');
+          showToast(ok?'Верно! 🎉':'Неправильный порядок','error'===(!ok)?'error':'success');
+          if(!ok){
+            // Показываем правильный
+            chain.items.forEach((item,i)=>{
+              const sl=document.getElementById('cslot-'+i);
+              if(sl){ sl.textContent=item; sl.style.background=selected[i]===item?'#E8F5E9':'#FFEBEE'; }
+            });
+          }
+          setTimeout(()=>{ ci++; showChain(); },1500);
+        }
+      };
+    });
   }
-  setTimeout(() => container.remove(), 3000);
+  showChain();
 }
 
-// ── ЗАПУСК ─────────────────────────────────────────────────────
+// ─── УРОВЕНЬ 5: ДНК-ЛАБОРАТОРИЯ ─────────────────────────────────────────────
+function renderDNA(body){
+  const rounds=[
+    {bases:['A','T','G','C','A','T'], pairs:{A:'T',T:'A',G:'C',C:'G'}},
+    {bases:['G','C','T','A','G','C'], pairs:{A:'T',T:'A',G:'C',C:'G'}},
+    {bases:['A','G','C','T','A','G'], pairs:{A:'T',T:'A',G:'C',C:'G'}},
+  ];
+  let ri=0, matched=0;
+  state.total=rounds.reduce((a,r)=>a+r.bases.length,0);
+
+  function showRound(){
+    if(ri>=rounds.length){ finishLevel(); return; }
+    const round=rounds[ri];
+    let selected=null, roundMatched=0;
+
+    body.querySelectorAll('.question-card,.dna-wrap').forEach(e=>e.remove());
+    body.insertAdjacentHTML('beforeend',`
+      <style>
+        .dna-wrap{margin-bottom:16px}
+        .dna-strand{display:flex;justify-content:center;gap:8px;margin-bottom:8px}
+        .dna-base{width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;cursor:pointer;border:2px solid transparent;transition:all .2s;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+        .dna-base.top{background:linear-gradient(135deg,#1565C0,#1976D2);color:#fff}
+        .dna-base.bottom{background:#fff;border:2px solid rgba(46,125,50,.25);color:var(--green)}
+        .dna-base.selected{transform:scale(1.15);box-shadow:0 4px 16px rgba(255,214,0,.5);border-color:#FFD600}
+        .dna-base.matched{background:linear-gradient(135deg,#43A047,#66BB6A)!important;color:#fff!important;border-color:#43A047!important;pointer-events:none}
+        .dna-base.wrong{animation:shake .3s ease;border-color:#E53935}
+        .dna-bonds{display:flex;justify-content:center;gap:8px;margin-bottom:8px}
+        .dna-bond{width:44px;height:16px;display:flex;align-items:center;justify-content:center;font-size:12px;color:rgba(46,125,50,.4);font-weight:700}
+        .dna-bond.active{color:var(--green)}
+        .dna-label{text-align:center;font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px}
+        .dna-progress{text-align:center;font-size:16px;font-weight:800;color:var(--green);margin-top:10px}
+      </style>
+      <div class="question-card"><div class="q-number">Раунд ${ri+1} из ${rounds.length}</div><div class="q-text">Нажми на нуклеотид сверху, потом найди пару снизу:</div></div>
+      <div class="dna-wrap">
+        <div class="dna-label">Цепочка 1 →</div>
+        <div class="dna-strand" id="dna-top">
+          ${round.bases.map((b,i)=>`<div class="dna-base top" data-idx="${i}" data-base="${b}" data-side="top">${b}</div>`).join('')}
+        </div>
+        <div class="dna-bonds" id="dna-bonds">
+          ${round.bases.map(()=>`<div class="dna-bond">|</div>`).join('')}
+        </div>
+        <div class="dna-strand" id="dna-bottom">
+          ${[...round.bases].sort(()=>Math.random()-.5).map((b,i)=>{
+            const pair=round.pairs[b];
+            return `<div class="dna-base bottom" data-idx="${i}" data-base="${pair}" data-side="bottom">${pair}</div>`;
+          }).join('')}
+        </div>
+        <div class="dna-label">← Цепочка 2</div>
+        <div class="dna-progress" id="dna-prog">0 / ${round.bases.length} пар</div>
+      </div>
+    `);
+
+    document.querySelectorAll('.dna-base').forEach(base=>{
+      base.onclick=function(){
+        if(base.classList.contains('matched')) return;
+        if(base.dataset.side==='top'){
+          document.querySelectorAll('.dna-base.selected').forEach(b=>b.classList.remove('selected'));
+          base.classList.add('selected');
+          selected={idx:parseInt(base.dataset.idx), base:base.dataset.base, el:base};
+        } else if(selected && base.dataset.side==='bottom'){
+          const expectedPair=round.pairs[selected.base];
+          if(base.dataset.base===expectedPair){
+            selected.el.classList.add('matched'); selected.el.classList.remove('selected');
+            base.classList.add('matched');
+            const bonds=document.querySelectorAll('.dna-bond');
+            if(bonds[selected.idx]) bonds[selected.idx].classList.add('active');
+            roundMatched++; matched++; state.score++;
+            haptic('success');
+            document.getElementById('dna-prog').textContent=`${roundMatched} / ${round.bases.length} пар`;
+            selected=null;
+            if(roundMatched===round.bases.length){
+              showToast('Цепочка собрана! 🧬','success');
+              setTimeout(()=>{ ri++; showRound(); },1200);
+            }
+          } else {
+            base.classList.add('wrong');
+            selected.el.classList.remove('selected');
+            setTimeout(()=>base.classList.remove('wrong'),400);
+            haptic('error'); showToast('Неверная пара!','error');
+            selected=null;
+          }
+        }
+      };
+    });
+  }
+  showRound();
+}
+
+// ─── ИНИТ ───────────────────────────────────────────────────────────────────
 loadState();
 showScreen('welcome');
 </script>
